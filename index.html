@@ -445,95 +445,99 @@
 
     <!-- SCRIPT DE VALIDACIÓN CORPORATIVA, TRAZABILIDAD Y ENVÍO A NETLIFY FORMS -->
     <script>
-        
-        const form = document.getElementById('corporateForm');
-        const emailInput = document.getElementById('corporateEmail');
-        const emailError = document.getElementById('emailError');
-        const formAlert = document.getElementById('formAlert');
-        const confirmationBox = document.getElementById('confirmationBox');
-        const receiptDetails = document.getElementById('receiptDetails');
+        document.addEventListener('DOMContentLoaded', () => {
+            const ndaForm = document.getElementById('ndaForm');
+            const formContainer = document.getElementById('formContainer');
+            const successState = document.getElementById('successState');
+            const radicadoDisplay = document.getElementById('radicadoCode');
+            const timestampDisplay = document.getElementById('legalTimestamp');
+            const submitBtn = document.getElementById('submitBtn');
+            const errorBanner = document.getElementById('formError');
 
-        function isCorporateEmail(email) {
-            const parts = email.toLowerCase().trim().split('@');
-            if (parts.length !== 2) return false;
-            return !blockedDomains.includes(parts[1]);
-        }
+            if (!ndaForm) return;
 
-        emailInput.addEventListener('blur', () => {
-            if (emailInput.value && !isCorporateEmail(emailInput.value)) {
-                emailError.classList.remove('hidden');
-                emailInput.classList.add('border-red-500');
-            } else {
-                emailError.classList.add('hidden');
-                emailInput.classList.remove('border-red-500');
-            }
-        });
+            ndaForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
 
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            formAlert.classList.add('hidden');
+                // Ocultar alertas previas
+                if (errorBanner) {
+                errorBanner.classList.add('hidden');
+                errorBanner.textContent = '';
+                }
 
-            const companyName = document.getElementById('companyName').value.trim();
-            const companyNit = document.getElementById('companyNit').value.trim();
-            const contactName = document.getElementById('contactName').value.trim();
-            const contactRole = document.getElementById('contactRole').value.trim();
-            const corporateEmail = emailInput.value.trim();
-            const contactPhone = document.getElementById('contactPhone').value.trim();
-            const transactionMode = document.getElementById('transactionMode').value;
-            const applicantType = document.getElementById('applicantType').value;
-            const requestDetails = document.getElementById('requestDetails').value.trim();
-            const ndaAccept = document.getElementById('ndaAccept').checked;
+                // Capturar valores básicos
+                const emailInput = document.getElementById('email');
+                const emailValue = emailInput ? emailInput.value.trim().toLowerCase() : '';
 
-            if (!companyName || !companyNit || !contactName || !contactRole || !corporateEmail || !contactPhone || !transactionMode || !applicantType || !requestDetails) {
-                formAlert.textContent = 'Por favor complete todos los campos obligatorios marcados con (*).';
-                formAlert.classList.remove('hidden');
-                return;
-            }
+                // Validación básica de formato de correo (sin restricción de dominio gratuito)
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                if (!emailRegex.test(emailValue)) {
+                    if (errorBanner) {
+                        errorBanner.textContent = 'Por favor ingresa un correo electrónico válido.';
+                        errorBanner.classList.remove('hidden');
+                    }
+                    if (emailInput) emailInput.focus();
+                    return;
+                }
 
-            if (!isCorporateEmail(corporateEmail)) {
-                emailError.classList.remove('hidden');
-                formAlert.textContent = 'Acceso denegado: Debe ingresar un correo electrónico con dominio corporativo oficial.';
-                formAlert.classList.remove('hidden');
-                return;
-            }
+                // Generar código único de radicado y marca de tiempo (Ley 527 de 1999)
+                const randomDigits = Math.floor(100000 + Math.random() * 900000);
+                const radicadoCode = `NDA-C24-${randomDigits}`;
+                const now = new Date();
+                const legalTimestamp = now.toLocaleString('es-CO', {
+                    timeZone: 'America/Bogota',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                }) + ' COT';
 
-            if (!ndaAccept) {
-                formAlert.textContent = 'Debe aceptar y suscribir el Acuerdo de Confidencialidad y No Elusión (NDA) para continuar.';
-                formAlert.classList.remove('hidden');
-                return;
-            }
+                // Inyectar huella electrónica en campos ocultos antes de enviar a Netlify
+                const radicadoInput = document.getElementById('radicado_hidden');
+                const timestampInput = document.getElementById('timestamp_hidden');
+                if (radicadoInput) radicadoInput.value = radicadoCode;
+                if (timestampInput) timestampInput.value = legalTimestamp;
 
-            // Generar huella digital y radicado (Ley 527 de 1999)
-            const timestamp = new Date().toISOString();
-            const referenceCode = 'NDA-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+                // Estado de carga en el botón
+                const originalBtnText = submitBtn ? submitBtn.innerHTML : 'Suscribir NDA y Solicitar Acceso';
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = 'Registrando firma electrónica...';
+                    }
 
-            document.getElementById('hiddenReferenceCode').value = referenceCode;
-            document.getElementById('hiddenTimestamp').value = timestamp;
-            document.getElementById('hiddenUserAgent').value = navigator.userAgent;
+                try {
+                    const formData = new FormData(ndaForm);
+                    const urlEncodedData = new URLSearchParams(formData).toString();
 
-            // Envío asíncrono compatible con Netlify Forms
-            const formData = new FormData(form);
-            try {
-                await fetch('/', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: new URLSearchParams(formData).toString()
-                });
-            } catch (err) {
-                console.warn('Envío local o pendiente de entorno Netlify:', err);
-            }
+                    const response = await fetch('/', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: urlEncodedData
+                    });
 
-            // Mostrar comprobante en pantalla
-            form.classList.add('hidden');
-            confirmationBox.classList.remove('hidden');
-            receiptDetails.innerHTML = `
-                <div><strong>Código Radicado:</strong> ${referenceCode}</div>
-                <div><strong>Fecha/Hora UTC:</strong> ${timestamp}</div>
-                <div><strong>Entidad:</strong> ${companyName} (NIT: ${companyNit})</div>
-                <div><strong>Modalidad:</strong> ${transactionMode.replace('_', ' ').toUpperCase()}</div>
-                <div><strong>Suscriptor:</strong> ${contactName} (${corporateEmail})</div>
-                <div><strong>Estado NDA:</strong> SUSCRITO ELECTRÓNICAMENTE</div>
-            `;
+                    if (!response.ok) {
+                        throw new Error('Error en la respuesta del servidor');
+                    }
+
+                    // Mostrar pantalla de confirmación con evidencia electrónica
+                    if (radicadoDisplay) radicadoDisplay.textContent = radicadoCode;
+                    if (timestampDisplay) timestampDisplay.textContent = legalTimestamp;
+                    if (formContainer) formContainer.classList.add('hidden');
+                    if (successState) successState.classList.remove('hidden');
+
+                } catch (error) {
+                    if (errorBanner) {
+                        errorBanner.textContent = 'Ocurrió un inconveniente al registrar el acuerdo. Por favor intenta nuevamente.';
+                        errorBanner.classList.remove('hidden');
+                    }
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = originalBtnText;
+                    }   
+                }
+            });
         });
     </script>
 </body>
